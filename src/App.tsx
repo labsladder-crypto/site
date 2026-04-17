@@ -263,7 +263,7 @@ const translations = {
       tag: "Inteligência Estratégica",
       title: "EVENT RADAR",
       emptyState: "Nenhum evento mapeado — comece clicando no mapa",
-      mappedEvents: (count: number) => `${count} evento${count !== 1 ? 's' : ''} mapeado${count !== 1 ? 's' : ''}`,
+      mappedEvents: (count: number) => `${count} EVENTO${count !== 1 ? 'S' : ''} LADDER`,
       cancel: "Cancelar",
       add: "Adicionar Evento",
       viewList: (count: number) => `Ver lista (${count})`,
@@ -927,7 +927,7 @@ ${data.message}
               <motion.img
                 src="/logos/Ladder-Labs-2.png"
                 alt="Ladder Labs"
-                className="h-[30px] md:h-[60px] w-auto object-contain cursor-pointer"
+                className="h-[40px] md:h-[75px] w-auto object-contain cursor-pointer"
                 whileHover={{ scale: 1.05 }}
                 onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
               />

@@ -113,6 +113,13 @@ const EMPTY_FORM = {
     notes: "",
 };
 
+// Helper for robust date formatting (DD/MM/YYYY)
+const formatDatePT = (dateStr: string) => {
+    if (!dateStr) return "";
+    const [year, month, day] = dateStr.split("-");
+    return `${day}/${month}/${year}`;
+};
+
 // ─── Main Component ──────────────────────────────────────────────────────────
 export default function EventRadar({
     t,
@@ -282,7 +289,6 @@ export default function EventRadar({
                 <motion.div
                     initial={{ opacity: 0, y: 30 }}
                     whileInView={{ opacity: 1, y: 0 }}
-                    viewport={{ once: true }}
                     className="text-center mb-10 md:mb-16"
                 >
                     <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-brand-cyan/5 border border-brand-cyan/20 mb-6">
@@ -292,8 +298,8 @@ export default function EventRadar({
                     <h2 className="font-display text-4xl md:text-6xl font-black tracking-tighter mb-4 text-white">
                         EVENT <span className="text-gradient">RADAR</span>
                     </h2>
-                    <p className="text-white/40 text-[10px] md:text-sm uppercase tracking-[0.4em] font-medium">
-                        ✦ {events.length} LADDER EVENTS ACROSS BRAZIL ✦
+                    <p key={events.length} className="text-white/40 text-[10px] md:text-sm uppercase tracking-[0.4em] font-medium">
+                        ✦ {t.mappedEvents(events.length)} ✦
                     </p>
                 </motion.div>
 
@@ -557,7 +563,7 @@ export default function EventRadar({
                                                             <h4 className="text-white font-bold text-base uppercase tracking-tight group-hover:text-brand-cyan transition-colors">{event.name}</h4>
                                                         </div>
                                                         <p className="text-[10px] text-white/40 font-mono uppercase tracking-widest flex items-center gap-1">
-                                                            <MapPin size={10} /> {event.city}, {event.state} ✦ <Calendar size={10} /> {new Date(event.date + "T00:00:00").toLocaleDateString("pt-BR")}
+                                                            <MapPin size={10} /> {event.city}, {event.state} ✦ <Calendar size={10} /> {formatDatePT(event.date)}
                                                         </p>
                                                     </div>
                                                     <ArrowRight size={16} className="text-white/20 group-hover:translate-x-1 group-hover:text-brand-cyan transition-all ml-4" />
@@ -587,7 +593,7 @@ export default function EventRadar({
                                         <p className="text-xs md:text-sm text-white/50 flex items-center gap-2 uppercase tracking-widest font-bold">
                                             <MapPin size={14} className="text-brand-cyan" /> {selectedEvent.city}, {selectedEvent.state}
                                             <span className="mx-2 text-white/20">|</span>
-                                            <Calendar size={14} className="text-brand-cyan" /> {new Date(selectedEvent.date + "T00:00:00").toLocaleDateString("pt-BR")}
+                                            <Calendar size={14} className="text-brand-cyan" /> {formatDatePT(selectedEvent.date)}
                                         </p>
                                     </div>
                                     <button onClick={() => setSelectedEvent(null)} className="w-12 h-12 rounded-full bg-white/5 flex items-center justify-center hover:bg-white/10 transition-all border border-white/10 group ml-4 shrink-0">
