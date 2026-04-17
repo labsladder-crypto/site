@@ -546,7 +546,12 @@ export default function EventRadar({
                                         filteredEvents.map(event => (
                                             <div
                                                 key={event.id}
-                                                onClick={() => { setSelectedEvent(event); setFlyTo({ lat: event.lat, lng: event.lng, zoom: 12 }); if (isMobile) setView(null); }}
+                                                onClick={() => { 
+                                                    setSelectedEvent(null); // Clear selected first for clean transition
+                                                    setTimeout(() => setSelectedEvent(event), 0);
+                                                    setFlyTo({ lat: event.lat, lng: event.lng, zoom: 12 }); 
+                                                    if (isMobile) setView(null); 
+                                                }}
                                                 className="p-5 rounded-3xl bg-white/10 border border-white/10 hover:border-brand-cyan/40 hover:bg-white/[0.12] transition-all cursor-pointer group"
                                             >
                                                 <div className="flex justify-between items-start">
@@ -590,8 +595,14 @@ export default function EventRadar({
                                     <div className="flex-1 min-w-0">
                                         <div className="inline-block px-3 py-1 rounded-full bg-brand-cyan/10 border border-brand-cyan/30 text-[9px] font-bold text-brand-cyan uppercase tracking-widest mb-3">Confirmed Date</div>
                                         <h3 className="text-2xl md:text-5xl font-black text-white uppercase tracking-tighter mb-2 leading-none">{selectedEvent.name}</h3>
-                                        <p className="text-xs md:text-sm text-white/50 flex items-center gap-2 uppercase tracking-widest font-bold">
+                                        <p className="text-xs md:text-sm text-white/50 flex items-center gap-2 uppercase tracking-widest font-bold flex-wrap">
                                             <MapPin size={14} className="text-brand-cyan" /> {selectedEvent.city}, {selectedEvent.state}
+                                            {selectedEvent.notes && (
+                                                <>
+                                                    <span className="mx-1 text-white/20">|</span>
+                                                    <span className="text-brand-cyan">{selectedEvent.notes}</span>
+                                                </>
+                                            )}
                                             <span className="mx-2 text-white/20">|</span>
                                             <Calendar size={14} className="text-brand-cyan" /> {formatDatePT(selectedEvent.date)}
                                         </p>
