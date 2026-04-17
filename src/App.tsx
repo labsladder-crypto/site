@@ -927,7 +927,7 @@ ${data.message}
               <motion.img
                 src="/logos/Ladder-Labs-2.png"
                 alt="Ladder Labs"
-                className="h-6 md:h-12 w-auto object-contain cursor-pointer"
+                className="h-[30px] md:h-[60px] w-auto object-contain cursor-pointer"
                 whileHover={{ scale: 1.05 }}
                 onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
               />
@@ -1098,7 +1098,7 @@ ${data.message}
               <img
                 src="/logos/Ladder-Labs-2.png"
                 alt="Ladder Labs"
-                className="h-10 md:h-36 w-auto logo-metallic"
+                className="h-[50px] md:h-[180px] w-auto logo-metallic"
                 referrerPolicy="no-referrer"
               />
               <div className="h-8 md:h-16 w-px bg-white/10 mx-2 md:mx-4" />
@@ -1733,6 +1733,7 @@ ${data.message}
                   <a href="#booking" onClick={() => setActiveArtist(null)} className="w-full bg-white text-brand-dark py-6 rounded-2xl text-xs font-bold uppercase tracking-[0.3em] text-center hover:bg-brand-cyan transition-all btn-glow flex items-center justify-center gap-3">
                     Request Booking <ArrowRight size={16} />
                   </a>
+                  
                   <div className="flex flex-wrap gap-4">
                     {activeArtist.socials.instagram && activeArtist.socials.instagram !== "#" && (
                       <a href={activeArtist.socials.instagram} target="_blank" rel="noreferrer" className="glass-panel w-12 h-12 rounded-2xl flex items-center justify-center hover:border-brand-pink hover:text-brand-pink transition-all">
@@ -1763,6 +1764,32 @@ ${data.message}
                       </a>
                     )}
                   </div>
+
+                  {activeArtist.sideProject && (
+                    <div className="mt-8 pt-8 border-t border-white/10">
+                      <div className="flex items-center gap-2 mb-4">
+                        <Zap size={14} className="text-brand-pink" />
+                        <h4 className="text-[10px] font-black uppercase tracking-[0.4em] text-white/40">SIDE PROJECT: {activeArtist.sideProject.name}</h4>
+                      </div>
+                      <div className="flex flex-wrap gap-4">
+                        {activeArtist.sideProject.instagram && (
+                          <a href={activeArtist.sideProject.instagram} target="_blank" rel="noreferrer" className="px-6 py-4 rounded-xl bg-brand-pink/10 border border-brand-pink/30 text-brand-pink text-[9px] font-black uppercase tracking-widest hover:bg-brand-pink hover:text-white transition-all">
+                             Instagram
+                          </a>
+                        )}
+                        {activeArtist.sideProject.soundcloud && (
+                          <a href={activeArtist.sideProject.soundcloud} target="_blank" rel="noreferrer" className="px-6 py-4 rounded-xl bg-brand-cyan/10 border border-brand-cyan/30 text-brand-cyan text-[9px] font-black uppercase tracking-widest hover:bg-brand-cyan hover:text-brand-dark transition-all">
+                             Soundcloud
+                          </a>
+                        )}
+                        {activeArtist.sideProject.presskit && (
+                          <a href={activeArtist.sideProject.presskit} target="_blank" rel="noreferrer" className="px-6 py-4 rounded-xl bg-white/5 border border-white/10 text-white/50 text-[9px] font-black uppercase tracking-widest hover:bg-white hover:text-brand-dark transition-all">
+                            Presskit
+                          </a>
+                        )}
+                      </div>
+                    </div>
+                  )}
                 </div>
               </div>
             </motion.div>

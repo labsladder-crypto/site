@@ -137,6 +137,7 @@ export default function EventRadar({
     const [geocodeError, setGeocodeError] = useState<string | null>(null);
     const [flyTo, setFlyTo] = useState<{ lat: number | null; lng: number | null; zoom?: number }>({ lat: null, lng: null });
     const [isMobile, setIsMobile] = useState(false);
+    const [currentView, setCurrentView] = useState<"map" | "artists">("map");
 
     // Filtered events for the map
     const filteredEvents = useMemo(() => {
@@ -299,48 +300,115 @@ export default function EventRadar({
                 {/* Main Radar Layout */}
                 <div className="relative rounded-[40px] overflow-hidden border border-white/10 shadow-3xl bg-[#0B0B0F] h-[700px] lg:h-[750px] group">
                     {/* The Map Component */}
-                    <div className={`absolute inset-0 transition-all duration-700 ${view || selectedEvent ? "scale-105 blur-sm" : "scale-100 blur-0"}`}>
-                        {isLoaded && (
-                            <MapContainer
-                                center={BRAZIL_CENTER}
-                                zoom={BRAZIL_ZOOM}
-                                minZoom={3}
-                                maxZoom={18}
-                                maxBounds={BRAZIL_BOUNDS}
-                                maxBoundsViscosity={0.9}
-                                style={{ height: "100%", width: "100%", background: "#0B0B0F" }}
-                                zoomControl={false}
-                                attributionControl={false}
+                    <AnimatePresence mode="wait">
+                        {currentView === "map" ? (
+                            <motion.div
+                                key="map-view"
+                                initial={{ opacity: 0 }}
+                                animate={{ opacity: 1 }}
+                                exit={{ opacity: 0 }}
+                                className={`absolute inset-0 transition-all duration-700 ${view || selectedEvent ? "scale-105 blur-sm" : "scale-100 blur-0"}`}
                             >
-                                <TileLayer
-                                    url="https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png"
-                                    subdomains="abcd"
-                                />
+                                {isLoaded && (
+                                    <MapContainer
+                                        center={BRAZIL_CENTER}
+                                        zoom={BRAZIL_ZOOM}
+                                        minZoom={3}
+                                        maxZoom={18}
+                                        maxBounds={BRAZIL_BOUNDS}
+                                        maxBoundsViscosity={0.9}
+                                        style={{ height: "100%", width: "100%", background: "#0B0B0F" }}
+                                        zoomControl={false}
+                                        attributionControl={false}
+                                    >
+                                        <TileLayer
+                                            url="https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png"
+                                            subdomains="abcd"
+                                        />
 
-                                <MapClickHandler active={addMode} onMapClick={handleMapClick} />
-                                <FlyToMarker lat={flyTo.lat} lng={flyTo.lng} zoom={flyTo.zoom} />
+                                        <MapClickHandler active={addMode} onMapClick={handleMapClick} />
+                                        <FlyToMarker lat={flyTo.lat} lng={flyTo.lng} zoom={flyTo.zoom} />
 
-                                {pending && (
-                                    <CircleMarker center={[pending.lat, pending.lng]} radius={12} pathOptions={{ fillColor: "#00F2FF", fillOpacity: 0.8, color: "white", weight: 2 }} />
+                                        {pending && (
+                                            <CircleMarker center={[pending.lat, pending.lng]} radius={12} pathOptions={{ fillColor: "#00F2FF", fillOpacity: 0.8, color: "white", weight: 2 }} />
+                                        )}
+
+                                        {filteredEvents.map((event) => (
+                                            <CircleMarker
+                                                key={event.id}
+                                                center={[event.lat, event.lng]}
+                                                radius={artistFilter ? 12 : 8}
+                                                eventHandlers={{ click: () => setSelectedEvent(event) }}
+                                                pathOptions={{
+                                                    fillColor: event.lineup?.length > 3 ? "#FF2D7A" : "#00F2FF",
+                                                    fillOpacity: 0.9,
+                                                    color: artistFilter ? "white" : "#0B0B0F",
+                                                    weight: artistFilter ? 3 : 2,
+                                                }}
+                                            />
+                                        ))}
+                                    </MapContainer>
                                 )}
+                            </motion.div>
+                        ) : (
+                            <motion.div
+                                key="artists-view"
+                                initial={{ opacity: 0, scale: 0.95 }}
+                                animate={{ opacity: 1, scale: 1 }}
+                                exit={{ opacity: 0, scale: 0.95 }}
+                                className="absolute inset-0 z-[500] bg-[#0E0E14] overflow-y-auto override-scrollbar flex flex-col p-6 md:p-12"
+                            >
+                                <div className="flex justify-between items-center mb-8">
+                                    <h3 className="text-2xl md:text-3xl font-black text-white uppercase tracking-tighter">OUR <span className="text-gradient">ROSTER</span></h3>
+                                    <button
+                                        onClick={() => setCurrentView("map")}
+                                        className="px-6 py-2 rounded-full border border-white/10 text-white/50 text-[10px] font-bold uppercase tracking-widest hover:border-white/30 transition-all"
+                                    >
+                                        Back to Radar
+                                    </button>
+                                </div>
 
-                                {filteredEvents.map((event) => (
-                                    <CircleMarker
-                                        key={event.id}
-                                        center={[event.lat, event.lng]}
-                                        radius={artistFilter ? 12 : 8}
-                                        eventHandlers={{ click: () => setSelectedEvent(event) }}
-                                        pathOptions={{
-                                            fillColor: event.lineup?.length > 3 ? "#FF2D7A" : "#00F2FF",
-                                            fillOpacity: 0.9,
-                                            color: artistFilter ? "white" : "#0B0B0F",
-                                            weight: artistFilter ? 3 : 2,
-                                        }}
-                                    />
-                                ))}
-                            </MapContainer>
+                                <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 md:gap-6 pb-20">
+                                    {allArtists.map((artist, idx) => {
+                                        const eventCount = events.filter(e => e.lineup?.includes(artist.name)).length;
+                                        return (
+                                            <motion.div
+                                                key={artist.name}
+                                                initial={{ opacity: 0, y: 20 }}
+                                                animate={{ opacity: 1, y: 0 }}
+                                                transition={{ delay: idx * 0.05 }}
+                                                onClick={() => {
+                                                    setArtistFilter(artist.name);
+                                                    setCurrentView("map");
+                                                    setView("list");
+                                                }}
+                                                className="group relative h-40 md:h-64 rounded-3xl overflow-hidden cursor-pointer border border-white/5 hover:border-brand-cyan/50 transition-all"
+                                            >
+                                                <img src={artist.image} alt={artist.name} className="absolute inset-0 w-full h-full object-cover transition-transform duration-700 group-hover:scale-110" />
+                                                <div className="absolute inset-0 bg-gradient-to-t from-black via-black/20 to-transparent opacity-60 group-hover:opacity-80 transition-opacity" />
+                                                
+                                                <div className="absolute inset-x-0 bottom-0 p-4 md:p-6 transform translate-y-2 group-hover:translate-y-0 transition-transform">
+                                                    <p className="text-[8px] font-black text-brand-cyan uppercase tracking-[0.2em] mb-1">{artist.genre}</p>
+                                                    <h4 className="text-lg md:text-2xl font-black text-white uppercase leading-none tracking-tighter">{artist.name}</h4>
+                                                    
+                                                    {eventCount > 0 && (
+                                                        <div className="mt-2 flex items-center gap-1.5">
+                                                            <div className="w-1.5 h-1.5 rounded-full bg-brand-cyan animate-pulse" />
+                                                            <span className="text-[10px] font-bold text-white/50">{eventCount} TOUR DATES</span>
+                                                        </div>
+                                                    )}
+                                                </div>
+
+                                                <div className="absolute top-4 right-4 w-8 h-8 rounded-full bg-white/10 backdrop-blur-md border border-white/20 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-all">
+                                                    <ArrowRight size={14} className="text-white" />
+                                                </div>
+                                            </motion.div>
+                                        );
+                                    })}
+                                </div>
+                            </motion.div>
                         )}
-                    </div>
+                    </AnimatePresence>
 
                     {/* Desktop Toolbar (Top Right) */}
                     {!isMobile && (
@@ -357,13 +425,12 @@ export default function EventRadar({
                             </button>
                             <button
                                 onClick={() => {
-                                    setView("list");
-                                    // Focus on artist list
+                                    setCurrentView(currentView === "artists" ? "map" : "artists");
                                 }}
-                                className={`flex items-center gap-3 px-6 py-4 rounded-2xl backdrop-blur-xl border transition-all ${artistFilter ? "bg-brand-pink text-white border-brand-pink" : "bg-black/60 border-white/10 text-white hover:border-white/30"}`}
+                                className={`flex items-center gap-3 px-6 py-4 rounded-2xl backdrop-blur-xl border transition-all ${currentView === "artists" ? "bg-brand-pink text-white border-brand-pink shadow-[0_0_30px_rgba(255,45,122,0.3)]" : "bg-black/60 border-white/10 text-white hover:border-white/30"}`}
                             >
                                 <Users size={18} />
-                                <span className="text-[11px] font-black uppercase tracking-widest">Artists</span>
+                                <span className="text-[11px] font-black uppercase tracking-widest">{currentView === "artists" ? "Back to Map" : "Artists"}</span>
                             </button>
                             <button
                                 onClick={() => {
@@ -386,15 +453,16 @@ export default function EventRadar({
                         <div className="absolute bottom-10 left-0 right-0 flex justify-center gap-2 z-[1000] px-4">
                             <button
                                 onClick={() => {
-                                    setView("list");
+                                    setCurrentView(currentView === "artists" ? "map" : "artists");
                                 }}
-                                className="flex-1 flex flex-col items-center justify-center gap-1 bg-black/80 backdrop-blur-xl border border-white/10 text-white py-4 rounded-3xl"
+                                className={`flex-1 flex flex-col items-center justify-center gap-1 backdrop-blur-xl border py-4 rounded-3xl transition-all ${currentView === "artists" ? "bg-brand-pink border-brand-pink text-white" : "bg-black/80 border-white/10 text-white"}`}
                             >
-                                <Users size={18} className="text-brand-pink" />
-                                <span className="text-[8px] font-bold uppercase tracking-widest px-1">Artistas</span>
+                                {currentView === "artists" ? <MapIcon size={18} /> : <Users size={18} className="text-brand-pink" />}
+                                <span className="text-[8px] font-bold uppercase tracking-widest px-1">{currentView === "artists" ? "Radar" : "Artistas"}</span>
                             </button>
                             <button
                                 onClick={() => {
+                                    setCurrentView("map");
                                     setView("list");
                                 }}
                                 className="flex-[0.9] flex flex-col items-center justify-center gap-1 bg-black/80 backdrop-blur-xl border border-white/10 text-white py-4 rounded-3xl"
@@ -541,7 +609,7 @@ export default function EventRadar({
                                                         setSelectedEvent(null);
                                                         document.getElementById('artists')?.scrollIntoView({ behavior: 'smooth' });
                                                     }}>
-                                                        <img src={artist?.image || "/logos/Ladder-Labs-2.png"} alt={name} className="w-14 h-14 rounded-2xl object-cover border border-white/10 group-hover:border-brand-cyan transition-all" />
+                                                        <img src={artist?.image || "/logos/Ladder-Labs-2.png"} alt={name} className="w-[70px] h-[70px] rounded-2xl object-cover border border-white/10 group-hover:border-brand-cyan transition-all" />
                                                         <div className="flex-1">
                                                             <p className="text-base md:text-lg font-black text-white uppercase leading-none group-hover:text-brand-cyan transition-colors">{name}</p>
                                                             <p className="text-[10px] text-white/30 font-bold uppercase tracking-widest mt-1">{artist?.genre || "Electronic"}</p>
@@ -583,7 +651,7 @@ export default function EventRadar({
                                     <div className="flex justify-between items-center mb-12">
                                         <div>
                                             <div className="flex items-center gap-4 mb-4">
-                                                <img src="/logos/Ladder-Labs-2.png" className="h-8 w-auto" alt="Logo" />
+                                                <img src="/logos/Ladder-Labs-2.png" className="h-[40px] w-auto" alt="Logo" />
                                                 <div className="h-6 w-px bg-white/10" />
                                                 <h3 className="text-3xl md:text-5xl font-black text-white uppercase tracking-tighter">ADD <span className="text-gradient">NEW DATE</span></h3>
                                             </div>
