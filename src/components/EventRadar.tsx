@@ -3,14 +3,15 @@
  * Optimized for Mobile (App-like experience) and Desktop (Premium Interface).
  */
 
-import { MapContainer, TileLayer, CircleMarker, Popup, Marker, useMapEvents, useMap } from "react-leaflet";
-import L from "leaflet";
-import "leaflet/dist/leaflet.css";
+import { MapboxGlobe } from "./MapboxGlobe";
 import { useState, useEffect, useCallback, useRef, useMemo } from "react";
-import { MapPin, Calendar, Instagram, Plus, Trash2, Save, X, List, ExternalLink, ArrowRight, Search, Loader, Lock, Map as MapIcon, ChevronUp, ChevronDown, User, Filter, Users } from "lucide-react";
+import { MapPin, Calendar, Instagram, Plus, Trash2, Edit3, Save, X, List, ExternalLink, ArrowRight, Search, Loader, Lock, Map as MapIcon, ChevronUp, ChevronDown, User, Filter, Users, Globe as GlobeIcon, Sparkles, Bot } from "lucide-react";
 import { motion, AnimatePresence } from "motion/react";
 import { allArtists } from "../App";
 import { supabase } from "../lib/supabase";
+import StudioBackground from "./StudioBackground";
+import { AIChatInterface } from "./AIAssistant";
+import { geocodeCEP, geocodeAddress } from "../lib/geocoding";
 
 // ─── Types ──────────────────────────────────────────────────────────────────
 export interface ManualEvent {
@@ -26,84 +27,52 @@ export interface ManualEvent {
     genres: string[];
     lineup: string[];
     notes: string;
+    time?: string;
+    performance_time?: string;
+    address?: string;
+    description?: string;
 }
 
-const BRAZIL_STATES = [
-    "AC", "AL", "AM", "AP", "BA", "CE", "DF", "ES", "GO", "MA", "MG", "MS", "MT",
-    "PA", "PB", "PE", "PI", "PR", "RJ", "RN", "RO", "RR", "RS", "SC", "SE", "SP", "TO",
-];
+// Brazil focus for initial load
+const BRAZIL_CENTER = { lat: -14.235, lng: -51.925, altitude: 2.0 };
+const LADDER_HQ = { lat: -21.1767, lng: -47.8208, name: "Ladder HQ" };
 
-// Brazil bounds
-const BRAZIL_CENTER: [number, number] = [-14.235, -51.925];
-const BRAZIL_ZOOM = 4;
-const BRAZIL_BOUNDS: [[number, number], [number, number]] = [
-    [-35.0, -75.0], // SW
-    [6.0, -28.0],   // NE
-];
-
-// ─── Map click handler ──────────────────────────────────────────────────────
-function MapClickHandler({ active, onMapClick }: { active: boolean; onMapClick: (lat: number, lng: number) => void }) {
-    useMapEvents({
-        click(e) {
-            if (active) onMapClick(e.latlng.lat, e.latlng.lng);
-        },
-    });
-    return null;
-}
-
-// ─── FlyTo helper ───────────────────────────────────────────────────────────
-function FlyToMarker({ lat, lng, zoom = 10 }: { lat: number | null; lng: number | null; zoom?: number }) {
-    const map = useMap();
-    useEffect(() => {
-        if (lat !== null && lng !== null) {
-            map.flyTo([lat, lng], zoom, { duration: 1.5, easeLinearity: 0.25 });
-        }
-    }, [lat, lng, zoom, map]);
-    return null;
-}
-
-// ─── CEP / Address Geocoding ────────────────────────────────────────────────
-async function geocodeCEP(cep: string): Promise<{ lat: number; lng: number; city: string; state: string } | null> {
-    try {
-        const clean = cep.replace(/\D/g, "");
-        if (clean.length !== 8) return null;
-        const viaRes = await fetch(`https://viacep.com.br/ws/${clean}/json/`);
-        const viaData = await viaRes.json();
-        if (viaData.erro) return null;
-        const city = viaData.localidade || "";
-        const state = viaData.uf || "SP";
-        const query = encodeURIComponent(`${viaData.logradouro || ""}, ${city}, ${state}, Brasil`);
-        const nomRes = await fetch(`https://nominatim.openstreetmap.org/search?q=${query}&format=json&limit=1&countrycodes=br`, {
-            headers: { "Accept-Language": "pt-BR" }
-        });
-        const nomData = await nomRes.json();
-        if (nomData.length === 0) {
-            const cityQuery = encodeURIComponent(`${city}, ${state}, Brasil`);
-            const cityRes = await fetch(`https://nominatim.openstreetmap.org/search?q=${cityQuery}&format=json&limit=1&countrycodes=br`);
-            const cityData = await cityRes.json();
-            if (cityData.length === 0) return null;
-            return { lat: parseFloat(cityData[0].lat), lng: parseFloat(cityData[0].lon), city, state };
-        }
-        return { lat: parseFloat(nomData[0].lat), lng: parseFloat(nomData[0].lon), city, state };
-    } catch { return null; }
-}
-
-async function geocodeAddress(address: string): Promise<{ lat: number; lng: number } | null> {
-    try {
-        const query = encodeURIComponent(`${address}, Brasil`);
-        const res = await fetch(`https://nominatim.openstreetmap.org/search?q=${query}&format=json&limit=1&countrycodes=br`, {
-            headers: { "Accept-Language": "pt-BR" }
-        });
-        const data = await res.json();
-        if (data.length === 0) return null;
-        return { lat: parseFloat(data[0].lat), lng: parseFloat(data[0].lon) };
-    } catch { return null; }
-}
+const pulsingStyle = `
+  @keyframes radarPulse {
+    0% { transform: scale(1); opacity: 0.8; }
+    70% { transform: scale(3.5); opacity: 0; }
+    100% { transform: scale(1); opacity: 0; }
+  }
+    width: 4px;
+    height: 4px;
+    background-color: #00F2FF;
+    border-radius: 50%;
+    position: relative;
+    box-shadow: 0 0 12px #00F2FF, 0 0 20px #00F2FF66;
+  }
+  .radar-ring {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    width: 100%;
+    height: 100%;
+    border: 0.5px solid #00F2FF;
+    border-radius: 50%;
+    animation: radarPulse 2.5s infinite ease-out;
+    pointer-events: none;
+  }
+  .radar-ring-2 {
+    animation-delay: 0.6s !important;
+  }
+  .radar-ring-3 {
+    animation-delay: 1.2s !important;
+  }
+`;
 
 const EMPTY_FORM = {
     name: "",
     promoter: "",
-    address: "",
     city: "",
     state: "SP",
     date: "",
@@ -123,8 +92,8 @@ const formatDatePT = (dateStr: string) => {
 // ─── Main Component ──────────────────────────────────────────────────────────
 export default function EventRadar({
     t,
-    isAuthorized: parentAuthorized = false,
-    onGateRequest
+    isAuthorized = false,
+    onGateRequest,
 }: {
     t: any;
     isAuthorized?: boolean;
@@ -132,8 +101,9 @@ export default function EventRadar({
 }) {
     const [events, setEvents] = useState<ManualEvent[]>([]);
     const [isLoaded, setIsLoaded] = useState(false);
-    const [isAuthorized, setIsAuthorized] = useState(parentAuthorized);
     const [addMode, setAddMode] = useState(false);
+    const [entryMethod, setEntryMethod] = useState<"manual" | "ai">("manual");
+    const [deleteConfirm, setDeleteConfirm] = useState<string | null>(null); // To handle 2-step deletion
     const [pending, setPending] = useState<{ lat: number; lng: number } | null>(null);
     const [form, setForm] = useState(EMPTY_FORM);
     const [view, setView] = useState<"list" | "form" | null>(null);
@@ -143,13 +113,26 @@ export default function EventRadar({
     const [geocoding, setGeocoding] = useState(false);
     const [geocodeError, setGeocodeError] = useState<string | null>(null);
     const [flyTo, setFlyTo] = useState<{ lat: number | null; lng: number | null; zoom?: number }>({ lat: null, lng: null });
-    const [isMobile, setIsMobile] = useState(false);
     const [currentView, setCurrentView] = useState<"map" | "artists">("map");
+    const [isMobile, setIsMobile] = useState(false);
+    const [authModalId, setAuthModalId] = useState<string | null>(null);
+    const [authAction, setAuthAction] = useState<"delete" | "edit" | null>(null);
+    const [authPassword, setAuthPassword] = useState("");
+    const [authError, setAuthError] = useState(false);
+    const [editingId, setEditingId] = useState<string | null>(null);
+    const globeRef = useRef<any>();
+
+    // States for Globe interaction
+    const BRAZIL_STATES = [
+        "AC", "AL", "AM", "AP", "BA", "CE", "DF", "ES", "GO", "MA", "MG", "MS", "MT",
+        "PA", "PB", "PE", "PI", "PR", "RJ", "RN", "RO", "RR", "RS", "SC", "SE", "SP", "TO",
+    ];
 
     // Filtered events for the map
     const filteredEvents = useMemo(() => {
         if (!artistFilter) return events;
-        return events.filter(e => e.lineup?.includes(artistFilter));
+        const search = artistFilter.toUpperCase();
+        return events.filter(e => e.lineup?.some(l => l.toUpperCase() === search));
     }, [events, artistFilter]);
 
     // Responsive detection
@@ -159,16 +142,6 @@ export default function EventRadar({
         window.addEventListener("resize", check);
         return () => window.removeEventListener("resize", check);
     }, []);
-
-    // Session-based authorization
-    useEffect(() => {
-        const savedAuth = sessionStorage.getItem("ladder_radar_auth");
-        if (savedAuth === "true") setIsAuthorized(true);
-    }, []);
-
-    useEffect(() => {
-        if (isAuthorized) sessionStorage.setItem("ladder_radar_auth", "true");
-    }, [isAuthorized]);
 
     // Supabase real-time
     useEffect(() => {
@@ -188,6 +161,10 @@ export default function EventRadar({
                     if (prev.find((e) => e.id === payload.new.id)) return prev;
                     return [...prev, payload.new as ManualEvent].sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime());
                 });
+            })
+            .on("postgres_changes", { event: "UPDATE", schema: "public", table: "events" }, (payload) => {
+                setEvents((prev) => prev.map((e) => e.id === payload.new.id ? payload.new as ManualEvent : e)
+                    .sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime()));
             })
             .on("postgres_changes", { event: "DELETE", schema: "public", table: "events" }, (payload) => {
                 setEvents((prev) => prev.filter((e) => e.id !== payload.old.id));
@@ -237,28 +214,183 @@ export default function EventRadar({
 
     const handleSave = async () => {
         if (!pending || !form.name.trim() || !form.city.trim()) return;
-        const newEvent = {
+        
+        // Consolidate extra info into notes if not already there
+        let finalNotes = form.notes || "";
+        if (form.address && !finalNotes.includes(form.address)) {
+            finalNotes = (finalNotes ? finalNotes + " | " : "") + `Local: ${form.address}`;
+        }
+        if (form.performance_time && !finalNotes.includes(form.performance_time)) {
+            finalNotes = (finalNotes ? finalNotes + " | " : "") + `Time: ${form.performance_time}`;
+        }
+
+        const payload = {
             name: form.name,
-            promoter: form.promoter,
+            promoter: form.promoter || "Ladder Labs",
             city: form.city,
             state: form.state,
             lat: pending.lat,
             lng: pending.lng,
-            date: form.date || null,
-            instagram: form.instagram,
-            genres: form.genres,
+            date: form.date,
             lineup: form.lineup,
-            notes: form.notes,
+            genres: form.genres,
+            instagram: form.instagram,
+            notes: finalNotes,
         };
 
-        const { error } = await supabase.from("events").insert([newEvent]);
-        if (error) console.error("Error:", error.message);
+        if (editingId) {
+            // console.log("Strategic Update (Delete + Re-insert) for event:", editingId);
+            
+            // Step 1: Delete the old version (permitted by RLS)
+            const { error: delError } = await supabase
+                .from("events")
+                .delete()
+                .eq("id", editingId);
+            
+            if (delError) {
+                console.error("Update Step 1 (Delete) Error:", delError.message);
+                alert(`Erro ao atualizar (fase 1): ${delError.message}`);
+                return;
+            }
+
+            // Step 2: Insert the new version (permitted by RLS)
+            const { data, error: insError } = await supabase
+                .from("events")
+                .insert([payload])
+                .select();
+            
+            if (insError) {
+                console.error("Update Step 2 (Insert) Error:", insError.message);
+                alert(`Erro ao atualizar (fase 2): ${insError.message}`);
+                // Note: The old record is gone, but we failed to insert the new one
+                return;
+            }
+
+            if (data && data[0]) {
+                const updatedEvent = data[0] as ManualEvent;
+                // Remove old event and add new one to local state
+                setEvents(prev => [...prev.filter(e => e.id !== editingId), updatedEvent].sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime()));
+            }
+        } else {
+            // console.log("Inserting new event");
+            const { data, error } = await supabase
+                .from("events")
+                .insert([payload])
+                .select();
+            
+            if (error) {
+                console.error("Insert Error:", error.message);
+                alert(`Erro ao criar evento: ${error.message}`);
+                return;
+            }
+
+            if (data && data[0]) {
+                const newEvent = data[0] as ManualEvent;
+                setEvents(prev => [...prev, newEvent].sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime()));
+            }
+        }
 
         setPending(null);
         setForm(EMPTY_FORM);
+        setEditingId(null);
         setFlyTo({ lat: null, lng: null });
         setView("list");
         setGeocodeError(null);
+    };
+
+    const handleStartEdit = (event: ManualEvent) => {
+        // If not authorized, ask for password first
+        if (!isAuthorized) {
+            setAuthModalId(event.id);
+            setAuthAction("edit");
+            setAuthPassword("");
+            setAuthError(false);
+            return;
+        }
+
+        setForm({
+            name: event.name || "",
+            promoter: event.promoter || "",
+            city: event.city || "",
+            state: event.state || "SP",
+            date: event.date || "",
+            instagram: event.instagram || "",
+            genres: event.genres || [],
+            lineup: event.lineup || [],
+            notes: event.notes || "",
+            address: event.address || "",
+            performance_time: event.performance_time || "",
+            time: event.time || "",
+            description: event.description || "",
+        } as any);
+
+        setPending({ lat: event.lat, lng: event.lng });
+        setEditingId(event.id);
+        setView("form");
+        setAddMode(false);
+    };
+
+    const handleDelete = async (id: string) => {
+        // If authorized (admin mode or already entered password), proceed with the standard 2-step confirm
+        if (isAuthorized) {
+            if (deleteConfirm !== id) {
+                setDeleteConfirm(id);
+                setTimeout(() => setDeleteConfirm(prev => prev === id ? null : prev), 3000);
+                return;
+            }
+            // If already confirmed (clicked second time), execute deletion
+            await executeDeletion(id);
+            return;
+        }
+        
+        // If NOT authorized, always open the custom auth modal
+        setAuthModalId(id);
+        setAuthAction("delete");
+        setAuthPassword("");
+        setAuthError(false);
+    };
+
+    const executeDeletion = async (id: string) => {
+        try {
+            console.log("Executing deletion for event ID:", id);
+            const { error } = await supabase
+                .from("events")
+                .delete()
+                .eq("id", id);
+            
+            if (error) throw error;
+            
+            setEvents(prev => prev.filter(e => e.id !== id));
+            setSelectedEvent(null);
+            setDeleteConfirm(null);
+            setAuthModalId(null); // Just in case it was called from modal
+            console.log("Event deleted successfully");
+        } catch (error) {
+            console.error("Delete Error:", error);
+            alert("Erro ao remover evento. Verifique a conexão.");
+        }
+    };
+
+    const handleAuthConfirm = async () => {
+        if (authPassword === "ravenaescada") {
+            if (authModalId) {
+                const targetEvent = events.find(e => e.id === authModalId);
+                
+                if (authAction === "delete") {
+                    await executeDeletion(authModalId);
+                } else if (authAction === "edit" && targetEvent) {
+                    setAuthModalId(null); // Close before proceeding
+                    handleStartEdit(targetEvent);
+                }
+            }
+            setAuthModalId(null);
+            setAuthAction(null);
+            setAuthPassword("");
+            setAuthError(false);
+        } else {
+            console.warn("Invalid password attempt");
+            setAuthError(true);
+        }
     };
 
     const handleCancel = () => {
@@ -268,16 +400,23 @@ export default function EventRadar({
         setGeocodeError(null);
         setView(null);
         setAddMode(false);
+        setEditingId(null);
     };
 
-    const handleDelete = async (id: string) => {
-        const { error } = await supabase.from("events").delete().eq("id", id);
-        if (error) console.error("Error:", error.message);
-        if (selectedEvent?.id === id) setSelectedEvent(null);
-    };
+    // Arcs for the globe (connecting HQ to events)
+    const arcs = useMemo(() => {
+        return events.map(event => ({
+            startLat: LADDER_HQ.lat,
+            startLng: LADDER_HQ.lng,
+            endLat: event.lat,
+            endLng: event.lng,
+            color: ["#00F2FF", "#FF2D7A"]
+        }));
+    }, [events]);
 
     return (
         <section id="radar" className="py-24 md:py-32 relative bg-brand-dark overflow-hidden">
+            <style>{pulsingStyle}</style>
             {/* Background elements */}
             <div className="absolute top-0 left-0 w-full h-full pointer-events-none opacity-20">
                 <div className="absolute top-1/4 -left-20 w-80 h-80 bg-brand-cyan/20 blur-[120px] rounded-full" />
@@ -316,44 +455,12 @@ export default function EventRadar({
                                 className={`absolute inset-0 transition-all duration-700 ${view || selectedEvent ? "scale-105 blur-sm" : "scale-100 blur-0"}`}
                             >
                                 {isLoaded && (
-                                    <MapContainer
-                                        center={BRAZIL_CENTER}
-                                        zoom={BRAZIL_ZOOM}
-                                        minZoom={3}
-                                        maxZoom={18}
-                                        maxBounds={BRAZIL_BOUNDS}
-                                        maxBoundsViscosity={0.9}
-                                        style={{ height: "100%", width: "100%", background: "#0B0B0F" }}
-                                        zoomControl={false}
-                                        attributionControl={false}
-                                    >
-                                        <TileLayer
-                                            url="https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png"
-                                            subdomains="abcd"
-                                        />
-
-                                        <MapClickHandler active={addMode} onMapClick={handleMapClick} />
-                                        <FlyToMarker lat={flyTo.lat} lng={flyTo.lng} zoom={flyTo.zoom} />
-
-                                        {pending && (
-                                            <CircleMarker center={[pending.lat, pending.lng]} radius={12} pathOptions={{ fillColor: "#00F2FF", fillOpacity: 0.8, color: "white", weight: 2 }} />
-                                        )}
-
-                                        {filteredEvents.map((event) => (
-                                            <CircleMarker
-                                                key={event.id}
-                                                center={[event.lat, event.lng]}
-                                                radius={artistFilter ? 12 : 8}
-                                                eventHandlers={{ click: () => setSelectedEvent(event) }}
-                                                pathOptions={{
-                                                    fillColor: event.lineup?.length > 3 ? "#FF2D7A" : "#00F2FF",
-                                                    fillOpacity: 0.9,
-                                                    color: artistFilter ? "white" : "#0B0B0F",
-                                                    weight: artistFilter ? 3 : 2,
-                                                }}
-                                            />
-                                        ))}
-                                    </MapContainer>
+                                    <MapboxGlobe
+                                        events={filteredEvents}
+                                        selectedEvent={selectedEvent}
+                                        onPointClick={(point: any) => setSelectedEvent(point)}
+                                        hqCoords={LADDER_HQ}
+                                    />
                                 )}
                             </motion.div>
                         ) : (
@@ -445,6 +552,8 @@ export default function EventRadar({
                                         return;
                                     }
                                     setAddMode(true);
+                                    setView("form");
+                                    setEntryMethod("manual");
                                 }}
                                 className="flex items-center gap-3 px-6 py-4 rounded-2xl bg-brand-cyan text-brand-dark border border-brand-cyan shadow-[0_0_30px_rgba(0,242,255,0.3)] hover:scale-105 transition-all"
                             >
@@ -459,12 +568,19 @@ export default function EventRadar({
                         <div className="absolute bottom-10 left-0 right-0 flex justify-center gap-2 z-[1000] px-4">
                             <button
                                 onClick={() => {
-                                    setCurrentView(currentView === "artists" ? "map" : "artists");
+                                    if (!isAuthorized) {
+                                        onGateRequest?.();
+                                        return;
+                                    }
+                                    setCurrentView("map");
+                                    setAddMode(true);
+                                    setView("form");
+                                    setEntryMethod("ai");
                                 }}
-                                className={`flex-1 flex flex-col items-center justify-center gap-1 backdrop-blur-xl border py-4 rounded-3xl transition-all ${currentView === "artists" ? "bg-brand-pink border-brand-pink text-white" : "bg-black/80 border-white/10 text-white"}`}
+                                className="flex-1 flex flex-col items-center justify-center gap-1 bg-brand-cyan border-brand-cyan text-brand-dark py-4 rounded-3xl"
                             >
-                                {currentView === "artists" ? <MapIcon size={18} /> : <Users size={18} className="text-brand-pink" />}
-                                <span className="text-[8px] font-bold uppercase tracking-widest px-1">{currentView === "artists" ? "Radar" : "Artistas"}</span>
+                                <Sparkles size={18} />
+                                <span className="text-[8px] font-bold uppercase tracking-widest px-1">Add AI</span>
                             </button>
                             <button
                                 onClick={() => {
@@ -480,6 +596,8 @@ export default function EventRadar({
                                 onClick={() => {
                                     if (!isAuthorized) { onGateRequest?.(); return; }
                                     setAddMode(true);
+                                    setEntryMethod("manual");
+                                    setView("form");
                                 }}
                                 className="flex-1 flex flex-col items-center justify-center gap-1 bg-brand-cyan text-brand-dark py-4 rounded-3xl shadow-xl active:scale-95 transition-transform"
                             >
@@ -552,12 +670,11 @@ export default function EventRadar({
                                                     setFlyTo({ lat: event.lat, lng: event.lng, zoom: 12 }); 
                                                     if (isMobile) setView(null); 
                                                 }}
-                                                className="p-5 rounded-3xl bg-white/10 border border-white/10 hover:border-brand-cyan/40 hover:bg-white/[0.12] transition-all cursor-pointer group"
+                                                className="p-5 rounded-3xl bg-white/10 border border-white/10 hover:border-brand-cyan/40 hover:bg-white/[0.12] transition-all cursor-pointer group relative"
                                             >
                                                 <div className="flex justify-between items-start">
                                                     <div className="min-w-0 flex-1">
                                                         <div className="flex items-center gap-2 flex-wrap mb-1">
-                                                            {/* PREVIEW LINEUP - VERY SMALL NAMES IN FRONT OF EVENT */}
                                                             <div className="flex flex-wrap gap-1">
                                                                 {event.lineup?.map(name => (
                                                                     <span key={name} className="text-[7px] font-black px-1.5 py-0.5 rounded bg-brand-pink/20 border border-brand-pink/30 text-brand-pink uppercase tracking-tighter">
@@ -571,7 +688,33 @@ export default function EventRadar({
                                                             <MapPin size={10} /> {event.city}, {event.state} ✦ <Calendar size={10} /> {formatDatePT(event.date)}
                                                         </p>
                                                     </div>
-                                                    <ArrowRight size={16} className="text-white/20 group-hover:translate-x-1 group-hover:text-brand-cyan transition-all ml-4" />
+                                                    <div className="flex items-center gap-2 ml-4">
+                                                        <button
+                                                            onClick={(e) => {
+                                                                e.stopPropagation();
+                                                                handleStartEdit(event);
+                                                            }}
+                                                            className="p-2 rounded-xl bg-white/10 text-white/50 opacity-40 group-hover:opacity-100 hover:bg-white hover:text-brand-dark transition-all"
+                                                            title="Editar evento"
+                                                        >
+                                                            <Edit3 size={14} />
+                                                        </button>
+                                                        <button
+                                                            onClick={(e) => {
+                                                                e.stopPropagation();
+                                                                handleDelete(event.id);
+                                                            }}
+                                                            className={`p-2 rounded-xl transition-all ${
+                                                                deleteConfirm === event.id 
+                                                                ? "bg-red-500 text-white animate-pulse scale-110" 
+                                                                : "bg-red-500/10 text-red-500 opacity-40 group-hover:opacity-100 hover:bg-red-500 hover:text-white"
+                                                            }`}
+                                                            title="Excluir evento"
+                                                        >
+                                                            <Trash2 size={14} />
+                                                        </button>
+                                                        <ArrowRight size={16} className="text-white/20 group-hover:translate-x-1 group-hover:text-brand-cyan transition-all" />
+                                                    </div>
                                                 </div>
                                             </div>
                                         ))
@@ -604,7 +747,7 @@ export default function EventRadar({
                                                 </>
                                             )}
                                             <span className="mx-2 text-white/20">|</span>
-                                            <Calendar size={14} className="text-brand-cyan" /> {formatDatePT(selectedEvent.date)}
+                                            <Calendar size={14} className="text-brand-cyan" /> {formatDatePT(selectedEvent.date)} {selectedEvent.time && ` @ ${selectedEvent.time}`}
                                         </p>
                                     </div>
                                     <button onClick={() => setSelectedEvent(null)} className="w-12 h-12 rounded-full bg-white/5 flex items-center justify-center hover:bg-white/10 transition-all border border-white/10 group ml-4 shrink-0">
@@ -618,6 +761,13 @@ export default function EventRadar({
                                         <h4 className="text-[10px] font-black uppercase tracking-[0.4em] text-white/30 mb-5 flex items-center gap-2">
                                             LINEUP <span className="h-[1px] flex-1 bg-white/10" />
                                         </h4>
+                                        {selectedEvent.description && (
+                                            <div className="bg-white/5 border border-white/10 p-6 rounded-3xl mb-8">
+                                                <p className="text-sm text-white/70 leading-relaxed italic">
+                                                    "{selectedEvent.description}"
+                                                </p>
+                                            </div>
+                                        )}
                                         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                                             {selectedEvent.lineup?.map(name => {
                                                 const artist = allArtists.find(a => a.name === name);
@@ -629,7 +779,14 @@ export default function EventRadar({
                                                         <img src={artist?.image || "/logos/Ladder-Labs-2.png"} alt={name} className="w-[70px] h-[70px] rounded-2xl object-cover border border-white/10 group-hover:border-brand-cyan transition-all" />
                                                         <div className="flex-1">
                                                             <p className="text-base md:text-lg font-black text-white uppercase leading-none group-hover:text-brand-cyan transition-colors">{name}</p>
-                                                            <p className="text-[10px] text-white/30 font-bold uppercase tracking-widest mt-1">{artist?.genre || "Electronic"}</p>
+                                                            <div className="flex items-center gap-2 mt-1">
+                                                                <p className="text-[10px] text-white/30 font-bold uppercase tracking-widest">{artist?.genre || "Electronic"}</p>
+                                                                {selectedEvent.performance_time && (
+                                                                    <p className="text-[9px] font-black text-brand-cyan bg-brand-cyan/10 px-2 py-0.5 rounded border border-brand-cyan/20">
+                                                                        {selectedEvent.performance_time}
+                                                                    </p>
+                                                                )}
+                                                            </div>
                                                         </div>
                                                     </div>
                                                 );
@@ -646,11 +803,17 @@ export default function EventRadar({
                                                 <Instagram size={18} /> Instagram
                                             </a>
                                         )}
-                                        {isAuthorized && (
-                                            <button onClick={() => handleDelete(selectedEvent.id)} className="w-16 flex items-center justify-center rounded-3xl border border-red-500/30 bg-red-500/5 text-red-500 hover:bg-red-500 hover:text-white transition-all">
-                                                <Trash2 size={20} />
-                                            </button>
-                                        )}
+                                        <button 
+                                            onClick={() => handleDelete(selectedEvent.id)} 
+                                            className={`flex items-center justify-center gap-2 px-6 rounded-3xl transition-all font-bold text-[10px] uppercase tracking-widest ${
+                                                deleteConfirm === selectedEvent.id 
+                                                ? "bg-red-500 text-white w-full animate-pulse" 
+                                                : "w-16 border border-red-500/30 bg-red-500/5 text-red-500 hover:bg-red-500 hover:text-white"
+                                            }`}
+                                        >
+                                            <Trash2 size={20} />
+                                            {deleteConfirm === selectedEvent.id && "CONFIRMAR EXCLUSÃO?"}
+                                        </button>
                                     </div>
                                 </div>
                             </motion.div>
@@ -665,21 +828,48 @@ export default function EventRadar({
                                 className="absolute inset-0 z-[3000] bg-[#0B0B0F]/98 flex flex-col p-8 md:p-16 overflow-y-auto override-scrollbar"
                             >
                                 <div className="max-w-3xl mx-auto w-full">
-                                    <div className="flex justify-between items-center mb-12">
+                                    <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-6 mb-12">
                                         <div>
                                             <div className="flex items-center gap-4 mb-4">
                                                 <img src="/logos/Ladder-Labs-2.png" className="h-[40px] w-auto" alt="Logo" />
                                                 <div className="h-6 w-px bg-white/10" />
-                                                <h3 className="text-3xl md:text-5xl font-black text-white uppercase tracking-tighter">ADD <span className="text-gradient">NEW DATE</span></h3>
+                                                <h3 className="text-3xl md:text-5xl font-black text-white uppercase tracking-tighter">{editingId ? "EDIT" : "ADD"} <span className="text-gradient">{editingId ? "EVENT" : "NEW DATE"}</span></h3>
                                             </div>
-                                            <p className="text-white/30 text-[10px] uppercase tracking-[0.4em] font-bold">Secure Data Entry Protocol</p>
+                                            <p className="text-white/30 text-[10px] uppercase tracking-[0.4em] font-bold">{editingId ? "Update existing record synchronization" : "Secure Data Entry Protocol"}</p>
                                         </div>
-                                        <button onClick={handleCancel} className="w-16 h-16 rounded-full bg-white/5 border border-white/10 flex items-center justify-center text-white/50 hover:text-white hover:bg-white/10 transition-all">
-                                            <X size={28} />
-                                        </button>
+                                        
+                                        <div className="flex items-center gap-4">
+                                            {/* ENTRY METHOD TOGGLE */}
+                                            <div className="flex bg-white/5 rounded-2xl p-1.5 border border-white/10 backdrop-blur-xl">
+                                                <button 
+                                                    onClick={() => setEntryMethod("manual")}
+                                                    className={`px-6 py-2.5 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all ${entryMethod === "manual" ? "bg-white text-brand-dark shadow-xl" : "text-white/40 hover:text-white"}`}
+                                                >
+                                                    Manual
+                                                </button>
+                                                <button 
+                                                    onClick={() => setEntryMethod("ai")}
+                                                    className={`px-6 py-2.5 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all flex items-center gap-2 ${entryMethod === "ai" ? "bg-brand-cyan text-brand-dark shadow-xl" : "text-white/40 hover:text-white"}`}
+                                                >
+                                                    <Sparkles size={12} /> AI Assistant
+                                                </button>
+                                            </div>
+
+                                            <button onClick={handleCancel} className="w-12 h-12 rounded-full bg-white/5 border border-white/10 flex items-center justify-center text-white/50 hover:text-white hover:bg-white/10 transition-all">
+                                                <X size={20} />
+                                            </button>
+                                        </div>
                                     </div>
 
-                                    <div className="grid md:grid-cols-2 gap-10">
+                                    <AnimatePresence mode="wait">
+                                        {entryMethod === "manual" ? (
+                                            <motion.div 
+                                                key="manual"
+                                                initial={{ opacity: 0, x: -20 }}
+                                                animate={{ opacity: 1, x: 0 }}
+                                                exit={{ opacity: 0, x: 20 }}
+                                                className="grid md:grid-cols-2 gap-10"
+                                            >
                                         <div className="space-y-6">
                                             <div className="group">
                                                 <label className="text-[10px] font-bold text-white/30 uppercase tracking-[0.2em] mb-2 block group-focus-within:text-brand-cyan transition-colors">Event Name</label>
@@ -732,21 +922,45 @@ export default function EventRadar({
                                                 {geocodeError && <p className="mt-2 text-[10px] text-red-400 font-bold">{geocodeError}</p>}
                                             </div>
 
+                                            <div className="grid grid-cols-2 gap-4">
+                                                <div className="group">
+                                                    <label className="text-[10px] font-bold text-white/30 uppercase tracking-[0.2em] mb-2 block group-focus-within:text-brand-cyan">Event Date</label>
+                                                    <input
+                                                        type="date"
+                                                        value={form.date}
+                                                        onChange={(e) => setForm({ ...form, date: e.target.value })}
+                                                        className="w-full bg-white/5 border border-white/10 rounded-2xl px-6 py-4 text-white focus:outline-none focus:border-brand-cyan transition-all"
+                                                        style={{ colorScheme: "dark" }}
+                                                    />
+                                                </div>
+                                            </div>
+
                                             <div className="group">
-                                                <label className="text-[10px] font-bold text-white/30 uppercase tracking-[0.2em] mb-2 block group-focus-within:text-brand-cyan">Event Date</label>
-                                                <input
-                                                    type="date"
-                                                    value={form.date}
-                                                    onChange={(e) => setForm({ ...form, date: e.target.value })}
-                                                    className="w-full bg-white/5 border border-white/10 rounded-2xl px-6 py-4 text-white focus:outline-none focus:border-brand-cyan transition-all"
-                                                    style={{ colorScheme: "dark" }}
+                                                <label className="text-[10px] font-bold text-white/30 uppercase tracking-[0.2em] mb-2 block group-focus-within:text-brand-cyan">Extra Notes / Details (Saved to Notes)</label>
+                                                <textarea
+                                                    value={form.notes}
+                                                    onChange={(e) => setForm({ ...form, notes: e.target.value })}
+                                                    placeholder="Venue name, Set times, description..."
+                                                    rows={3}
+                                                    className="w-full bg-white/5 border border-white/10 rounded-2xl px-6 py-4 text-white focus:outline-none focus:border-brand-cyan transition-all resize-none"
                                                 />
                                             </div>
                                         </div>
 
                                         <div className="space-y-6">
+                                            <div className="group">
+                                                <label className="text-[10px] font-bold text-white/30 uppercase tracking-[0.2em] mb-2 block group-focus-within:text-brand-cyan">Lineup Slot / Time</label>
+                                                <input
+                                                    type="text"
+                                                    value={form.performance_time}
+                                                    onChange={(e) => setForm({ ...form, performance_time: e.target.value })}
+                                                    placeholder="02:00 - 04:00"
+                                                    className="w-full bg-white/5 border border-white/10 rounded-2xl px-6 py-4 text-white focus:outline-none focus:border-brand-cyan transition-all"
+                                                />
+                                            </div>
+
                                             <div>
-                                                <label className="text-[10px] font-bold text-white/30 uppercase tracking-[0.2em] mb-4 block">Select Artists</label>
+                                                <label className="text-[10px] font-bold text-white/30 uppercase tracking-[0.2em] mb-4 block group-focus-within:text-brand-cyan">Select Artists</label>
                                                 <div className="grid grid-cols-2 gap-2 mb-4 max-h-[180px] overflow-y-auto override-scrollbar pr-2">
                                                     {allArtists.map(artist => {
                                                         const active = form.lineup.includes(artist.name);
@@ -781,12 +995,88 @@ export default function EventRadar({
                                                     disabled={!form.name || !form.city || !pending}
                                                     className="w-full py-6 rounded-3xl bg-brand-cyan text-brand-dark text-lg font-black uppercase tracking-tighter disabled:opacity-20 disabled:scale-95 hover:scale-[1.02] shadow-[0_0_40px_rgba(0,242,255,0.4)] transition-all"
                                                 >
-                                                    Publish Event Live
+                                                    {editingId ? "Update Event Data" : "Publish Event Live"}
+                                                </button>
+                                            </div>
+                                        </div>
+                                    </motion.div>
+                                        ) : (
+                                            <motion.div
+                                                key="ai"
+                                                initial={{ opacity: 0, y: 20 }}
+                                                animate={{ opacity: 1, y: 0 }}
+                                                exit={{ opacity: 0, y: -20 }}
+                                                className="h-[60vh] border border-white/10 rounded-[32px] overflow-hidden"
+                                            >
+                                                <AIChatInterface 
+                                                    isAuthorized={isAuthorized} 
+                                                    onAuth={() => setIsAuthorized(true)}
+                                                    artists={allArtists.map(a => a.name)}
+                                                    rosterNames={allArtists.map(a => a.name)}
+                                                    embedded 
+                                                />
+                                            </motion.div>
+                                        )}
+                                    </AnimatePresence>
+                                </div>
+                            </motion.div>
+                        )}
+                        {/* PASSWORD AUTH MODAL */}
+                        {authModalId && (
+                            <motion.div
+                                initial={{ opacity: 0 }}
+                                animate={{ opacity: 1 }}
+                                exit={{ opacity: 0 }}
+                                className="absolute inset-0 z-[4000] bg-black/60 backdrop-blur-md flex items-center justify-center p-6"
+                            >
+                                <motion.div
+                                    initial={{ scale: 0.9, opacity: 0 }}
+                                    animate={{ scale: 1, opacity: 1 }}
+                                    className="bg-[#0E0E14] border border-white/10 rounded-[2rem] p-8 w-full max-w-sm shadow-2xl"
+                                >
+                                    <div className="flex flex-col items-center text-center">
+                                        <div className="w-12 h-12 rounded-2xl bg-red-500/20 text-red-500 flex items-center justify-center mb-6">
+                                            <Lock size={24} />
+                                        </div>
+                                        <h3 className="text-xl font-bold text-white uppercase tracking-tighter mb-2">Acesso Restrito</h3>
+                                        <p className="text-white/40 text-xs mb-8">
+                                            {authAction === "delete" ? "Sincronize a frequência de acesso para proceder com a exclusão." : "Sincronize a frequência de acesso para editar este evento."}
+                                        </p>
+                                        
+                                        <div className="w-full space-y-4">
+                                            <div className="relative">
+                                                <input 
+                                                    type="password"
+                                                    value={authPassword}
+                                                    onChange={(e) => {
+                                                        setAuthPassword(e.target.value);
+                                                        setAuthError(false);
+                                                    }}
+                                                    autoFocus
+                                                    onKeyDown={(e) => e.key === "Enter" && handleAuthConfirm()}
+                                                    placeholder="Digite a frequência..."
+                                                    className={`w-full bg-white/5 border rounded-2xl px-6 py-4 text-white focus:outline-none transition-all text-center ${authError ? "border-red-500 bg-red-500/5 animate-shake" : "border-white/10 focus:border-brand-cyan"}`}
+                                                />
+                                                {authError && <p className="text-[10px] text-red-500 font-bold uppercase mt-2">Frequência Incorreta</p>}
+                                            </div>
+                                            
+                                            <div className="flex gap-3">
+                                                <button 
+                                                    onClick={() => setAuthModalId(null)}
+                                                    className="flex-1 py-4 rounded-xl border border-white/10 text-white/50 text-[10px] font-bold uppercase tracking-widest hover:bg-white/5"
+                                                >
+                                                    Cancelar
+                                                </button>
+                                                <button 
+                                                    onClick={handleAuthConfirm}
+                                                    className={`flex-1 py-4 rounded-xl text-white text-[10px] font-bold uppercase tracking-widest hover:scale-105 active:scale-95 transition-all shadow-xl ${authAction === "delete" ? "bg-brand-pink shadow-[0_0_20px_rgba(255,45,122,0.3)]" : "bg-brand-cyan text-brand-dark shadow-[0_0_20px_rgba(0,242,255,0.3)]"}`}
+                                                >
+                                                    {authAction === "delete" ? "Deletar Evento" : "Habilitar Edição"}
                                                 </button>
                                             </div>
                                         </div>
                                     </div>
-                                </div>
+                                </motion.div>
                             </motion.div>
                         )}
                     </AnimatePresence>

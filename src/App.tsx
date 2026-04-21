@@ -31,6 +31,7 @@ import { MAIN_GENRES, SUBGENRES, BPM_TIERS, MainGenre } from "./data/genreTaxono
 import React, { useState, useRef, useEffect } from "react";
 import EventRadar from "./components/EventRadar";
 import StudioBackground from "./components/StudioBackground";
+import AIAssistant from "./components/AIAssistant";
 
 // --- Translations ---
 type Language = "EN" | "PT" | "ES";
@@ -830,22 +831,23 @@ export default function App() {
   const nrzArtist = allArtists.find(a => a.name === "NRZ");
 
   const handleAuth = () => {
-    if (securePassword.trim() === "ravenaescada") {
+    const input = securePassword.trim().toLowerCase();
+    if (input === "ravenaescada") {
       setIsAuthorized(true);
       setAuthError(false);
       setIsSecureGateOpen(false);
-      setSecurePassword(""); // Clear on success
-      // Store session for 30 mins
-      localStorage.setItem("ladder_auth", (Date.now() + 30 * 60 * 1000).toString());
+      setSecurePassword(""); 
+      // Store session for 24 hours
+      localStorage.setItem("ladder_auth_v2", (Date.now() + 24 * 60 * 60 * 1000).toString());
     } else {
       setAuthError(true);
-      setSecurePassword(""); // Clear on failure too for security/retry
+      setSecurePassword(""); 
       setTimeout(() => setAuthError(false), 2000);
     }
   };
 
   useEffect(() => {
-    const session = localStorage.getItem("ladder_auth");
+    const session = localStorage.getItem("ladder_auth_v2");
     if (session && parseInt(session) > Date.now()) {
       setIsAuthorized(true);
     }
@@ -1869,6 +1871,14 @@ ${data.message}
           </div>
         </div>
       </footer>
+      <AIAssistant 
+        isAuthorized={isAuthorized} 
+        onAuth={() => {
+            setIsAuthorized(true);
+            localStorage.setItem("ladder_auth_v2", (Date.now() + 86400000).toString());
+        }} 
+        artists={allArtists.map(a => a.name)}
+      />
     </div>
   );
 }
